@@ -1,0 +1,26 @@
+# Dataset
+data/
+
+# Trained models / checkpoints
+models/
+*.pt
+*.pth
+
+# Outputs / logs
+runs/
+outputs/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Environment files
+.env
+venv/
+.env/
+
+# macOS system files
+.DS_Store
+
+# Jupyter notebooks checkpoints
+.ipynb_checkpoints/

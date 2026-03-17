@@ -4,16 +4,7 @@ import torch
 from PIL import Image
 from torchvision import transforms
 
-from model import vit_base_patch16_224
-
-
-def load_model(checkpoint_path, num_classes, device):
-    model = vit_base_patch16_224(num_classes=num_classes)
-    state_dict = torch.load(checkpoint_path, map_location=device)
-    model.load_state_dict(state_dict)
-    model.to(device)
-    model.eval()
-    return model
+from transformers import ViTImageProcessor, ViTForImageClassification
 
 
 def get_transform(image_size=224):
@@ -27,36 +18,39 @@ def get_transform(image_size=224):
 
 
 @torch.no_grad()
-def predict(model, image_path, transform, device, class_names=None, top_k=5):
+def predict(model, processor, image_path, device, top_k=5):
     image = Image.open(image_path).convert("RGB")
-    tensor = transform(image).unsqueeze(0).to(device)
 
-    logits = model(tensor)
+    inputs = processor(images=image, return_tensors="pt").to(device)
+    outputs = model(**inputs)
+
+    logits = outputs.logits
     probs = torch.softmax(logits, dim=1)[0]
 
     top_probs, top_indices = probs.topk(top_k)
 
     results = []
     for prob, idx in zip(top_probs.tolist(), top_indices.tolist()):
-        label = class_names[idx] if class_names else str(idx)
+        label = model.config.id2label[idx]
         results.append({"label": label, "probability": round(prob, 4)})
 
     return results
 
 
 def main(args):
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(
+        "mps" if torch.backends.mps.is_available()
+        else "cuda" if torch.cuda.is_available()
+        else "cpu"
+    )
 
-    class_names = None
-    if args.class_names:
-        with open(args.class_names) as f:
-            class_names = json.load(f)
+    model_name = "google/vit-base-patch16-224"
 
-    num_classes = len(class_names) if class_names else args.num_classes
-    model = load_model(args.checkpoint, num_classes, device)
-    transform = get_transform(args.image_size)
+    processor = ViTImageProcessor.from_pretrained(model_name)
+    model = ViTForImageClassification.from_pretrained(model_name).to(device)
+    model.eval()
 
-    results = predict(model, args.image, transform, device, class_names, top_k=args.top_k)
+    results = predict(model, processor, args.image, device, top_k=args.top_k)
 
     print(f"\nTop-{args.top_k} predictions for: {args.image}")
     for rank, item in enumerate(results, 1):
@@ -66,9 +60,6 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run ViT inference on a single image")
     parser.add_argument("--image", type=str, required=True, help="Path to input image")
-    parser.add_argument("--checkpoint", type=str, required=True, help="Path to model checkpoint (.pth)")
-    parser.add_argument("--num_classes", type=int, default=1000, help="Number of output classes")
-    parser.add_argument("--class_names", type=str, default=None, help="Path to JSON file mapping index -> class name")
     parser.add_argument("--image_size", type=int, default=224)
     parser.add_argument("--top_k", type=int, default=5)
     args = parser.parse_args()

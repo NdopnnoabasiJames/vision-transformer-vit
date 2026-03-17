@@ -6,10 +6,10 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
-from model import VisionTransformer, vit_base_patch16_224
+from model import VisionTransformer
 
 
-def get_transforms(image_size=224):
+def get_transforms(image_size=32):
     train_transform = transforms.Compose([
         transforms.RandomResizedCrop(image_size),
         transforms.RandomHorizontalFlip(),
@@ -67,21 +67,34 @@ def evaluate(model, loader, criterion, device):
 
 
 def main(args):
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(
+        "mps" if torch.backends.mps.is_available()
+        else "cuda" if torch.cuda.is_available()
+        else "cpu"
+    )
     print(f"Using device: {device}")
 
     train_transform, val_transform = get_transforms(args.image_size)
 
-    train_dataset = datasets.ImageFolder(os.path.join(args.data_dir, "train"), transform=train_transform)
-    val_dataset = datasets.ImageFolder(os.path.join(args.data_dir, "val"), transform=val_transform)
+    train_dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=train_transform)
+    val_dataset = datasets.CIFAR10(root=args.data_dir, train=False, download=True, transform=val_transform)
 
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True,
-                              num_workers=args.num_workers, pin_memory=True)
+                              num_workers=args.num_workers, pin_memory=False)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False,
-                            num_workers=args.num_workers, pin_memory=True)
+                            num_workers=args.num_workers, pin_memory=False)
 
     num_classes = len(train_dataset.classes)
-    model = vit_base_patch16_224(num_classes=num_classes).to(device)
+    model = VisionTransformer(
+        image_size=32,
+        patch_size=4,
+        num_classes=10,
+        embed_dim=192,
+        depth=6,
+        num_heads=3,
+        mlp_dim=384,
+        dropout=0.1
+    ).to(device)
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
@@ -111,12 +124,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train Vision Transformer")
     parser.add_argument("--data_dir", type=str, default="data", help="Path to dataset root")
     parser.add_argument("--model_dir", type=str, default="models", help="Directory to save checkpoints")
-    parser.add_argument("--image_size", type=int, default=224)
+    parser.add_argument("--image_size", type=int, default=32)
     parser.add_argument("--batch_size", type=int, default=64)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight_decay", type=float, default=0.05)
-    parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--num_workers", type=int, default=2)
     args = parser.parse_args()
 
     os.makedirs(args.model_dir, exist_ok=True)

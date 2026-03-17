@@ -63,18 +63,17 @@ class TransformerBlock(nn.Module):
 class VisionTransformer(nn.Module):
     def __init__(
         self,
-        image_size=224,
-        patch_size=16,
-        in_channels=3,
-        num_classes=1000,
-        embed_dim=768,
-        depth=12,
-        num_heads=12,
-        mlp_ratio=4,
-        dropout=0.0,
+        image_size=32,
+        patch_size=4,
+        num_classes=10,
+        embed_dim=192,
+        depth=6,
+        num_heads=3,
+        mlp_dim=384,
+        dropout=0.1
     ):
         super().__init__()
-        self.patch_embed = PatchEmbedding(image_size, patch_size, in_channels, embed_dim)
+        self.patch_embed = PatchEmbedding(image_size, patch_size, 3, embed_dim)
         num_patches = self.patch_embed.num_patches
 
         self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
@@ -82,7 +81,7 @@ class VisionTransformer(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
         self.blocks = nn.Sequential(
-            *[TransformerBlock(embed_dim, num_heads, mlp_ratio, dropout) for _ in range(depth)]
+            *[TransformerBlock(embed_dim, num_heads, mlp_dim / embed_dim, dropout) for _ in range(depth)]
         )
         self.norm = nn.LayerNorm(embed_dim)
         self.head = nn.Linear(embed_dim, num_classes)
